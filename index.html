@@ -2490,7 +2490,7 @@ function openRoundSettings() {
     // Vòng tròn: dùng tên bảng
     const groups = S.groups || [];
     if (groups.length) {
-      groups.forEach(function(g) { roundNames.push(g.name || g); });
+      groups.forEach(function(g, gi) { roundNames.push('Bảng ' + String.fromCharCode(65 + gi)); });
     } else {
       roundNames.push('Vòng tròn');
     }
