@@ -1105,7 +1105,6 @@
         <input type="text" id="tournamentNameInput2" placeholder="VD: Giải Cầu lông Mở rộng 2025..."/>
       </div>
       <button class="btn-save-tournament" onclick="saveTournamentFromModal()">💾 Lưu mới</button>
-      <button class="btn-save-tournament" onclick="saveDraftTournament()" style="margin-top:6px;background:rgba(232,160,32,.12);color:var(--accent);border-color:rgba(232,160,32,.35)">📝 Lưu danh sách VĐV (chờ Admin bốc thăm)</button>
     <button class="btn-save-tournament" onclick="saveOverTournament()" style="margin-top:6px;background:rgba(59,130,246,.12);color:var(--accent2);border-color:rgba(59,130,246,.3)">🔄 Lưu đè giải đang mở</button>
     </div>
     <div class="section-title" style="margin-bottom:8px">📂 Giải đấu đã lưu</div>
@@ -1583,7 +1582,7 @@ async function showGuestSelector() {
         <div class="tournament-item" onclick="enterAsGuest('${t.id}')">
           <div>
             <div class="t-name">${t.name}</div>
-            <div class="t-meta">${t.date === 'Nháp' ? '📝 Nháp – chờ Admin bốc thăm' : (t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn')} • ${t.date}</div>
+            <div class="t-meta">${t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn'} • ${t.date}</div>
           </div>
           <span style="color:var(--accent);font-size:18px">→</span>
         </div>`).join('');
@@ -1720,7 +1719,7 @@ async function renderTournamentUserList() {
       return `<div class="t-admin-item">
         <div>
           <div class="t-name">${t.name}</div>
-          <div class="t-meta">${t.date === 'Nháp' ? '📝 Nháp – chờ Admin bốc thăm' : (t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn')} • ${t.date}</div>
+          <div class="t-meta">${t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn'} • ${t.date}</div>
         </div>
         <div style="display:flex;gap:6px">
           <button class="btn-save-score" onclick="loadTournamentFromModal('${t.id}')">📂 Tải</button>
@@ -1754,8 +1753,9 @@ async function saveOverTournament() {
 async function saveTournamentFromModal() {
   const name = document.getElementById('tournamentNameInput2').value.trim();
   if (!name) { alert('Vui lòng nhập tên giải đấu.'); return; }
-  const hasData = (S.mode === 'knockout' && S.knockoutSlots.length) || (S.mode === 'roundrobin' && S.groups.length);
-  if (!hasData) { alert('Chưa có dữ liệu bốc thăm để lưu.'); return; }
+  const hasData = (S.mode === 'knockout' && S.knockoutSlots.length) || (S.mode === 'roundrobin' && S.groups.length) || parsePlayers((document.getElementById('txtPlayers') || {}).value || '').length >= 2;
+  if (!hasData) { alert('Chưa có danh sách VĐV hoặc dữ liệu bốc thăm để lưu.'); return; }
+  if (!(S.knockoutSlots || []).length && !(S.groups || []).length) S.mode = document.getElementById('selMode').value;
   const id = 'T' + Date.now();
   showLoading('Đang lưu giải đấu...');
   try {
@@ -1779,7 +1779,6 @@ async function loadTournamentFromModal(id) {
     const tdata = await getTournamentData(id);
     hideLoading();
     if (!tdata) { alert('Không tìm thấy dữ liệu.'); return; }
-    if (tdata._draft) { alert('📝 Danh sách đã được lưu, đang chờ Admin bốc thăm.'); return; }
     const me = AUTH.currentUser?.username;
     const isAdmin = AUTH.currentUser?.role === 'admin';
     const owner = tdata._tournamentOwner || null;
@@ -1793,8 +1792,10 @@ async function loadTournamentFromModal(id) {
     onTournamentLoaded(id);
     saveSession(id);
     document.getElementById('tournamentModal').classList.remove('show');
+    { const tp = document.getElementById('txtPlayers'); if (tp && tdata.playersText && !(S.knockoutSlots || []).length && !(S.groups || []).length) tp.value = tdata.playersText; }
     renderContent();
     document.getElementById('selMode').value = S.mode;
+    try { onModeChange(); } catch (e) {}
     document.getElementById('knockoutActions').style.display = S.mode === 'knockout' ? 'block' : 'none';
     document.getElementById('roundrobinActions').style.display = S.mode === 'roundrobin' ? 'block' : 'none';
   } catch(e) { hideLoading(); alert('❌ Lỗi: ' + e.message); }
@@ -2062,7 +2063,7 @@ async function renderTournamentAdminList() {
       <div class="t-admin-item">
         <div>
           <div class="t-name">${t.name}</div>
-          <div class="t-meta">${t.date === 'Nháp' ? '📝 Nháp – chờ Admin bốc thăm' : (t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn')} • ${t.date}</div>
+          <div class="t-meta">${t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn'} • ${t.date}</div>
         </div>
         <div style="display:flex;gap:6px">
           <button class="btn-save-score" onclick="loadTournament('${t.id}')">📂 Tải</button>
@@ -2078,8 +2079,9 @@ async function renderTournamentAdminList() {
 async function saveTournamentName() {
   const name = document.getElementById('tournamentNameInput').value.trim();
   if (!name) { alert('Vui lòng nhập tên giải đấu.'); return; }
-  const hasData = (S.mode === 'knockout' && S.knockoutSlots.length) || (S.mode === 'roundrobin' && S.groups.length);
-  if (!hasData) { alert('Chưa có dữ liệu bốc thăm để lưu.'); return; }
+  const hasData = (S.mode === 'knockout' && S.knockoutSlots.length) || (S.mode === 'roundrobin' && S.groups.length) || parsePlayers((document.getElementById('txtPlayers') || {}).value || '').length >= 2;
+  if (!hasData) { alert('Chưa có danh sách VĐV hoặc dữ liệu bốc thăm để lưu.'); return; }
+  if (!(S.knockoutSlots || []).length && !(S.groups || []).length) S.mode = document.getElementById('selMode').value;
   const id = 'T' + Date.now();
   showLoading('Đang lưu...');
   try {
@@ -2097,8 +2099,7 @@ async function loadTournament(id) {
     const tdata = await getTournamentData(id);
     hideLoading();
     if (!tdata) { alert('Không tìm thấy dữ liệu.'); return; }
-    if (tdata._draft) { loadDraftForAdmin(id, tdata); return; }
-    S._draft = false; S.bua = null;
+    S.bua = null;
     Object.assign(S, tdata);
     S._tournamentId = id;
 
@@ -2144,6 +2145,14 @@ async function loadTournament(id) {
     onTournamentLoaded(id);
     saveSession(id);
     closeAdminModal();
+    const drawn = (S.mode === 'knockout' && (S.knockoutSlots || []).length) || (S.mode === 'roundrobin' && (S.groups || []).length);
+    if (!drawn) {
+      const tp = document.getElementById('txtPlayers'); if (tp) tp.value = tdata.playersText || '';
+      document.getElementById('selMode').value = S.mode;
+      onModeChange();
+      applyPermissions();
+      return;
+    }
     renderContent();
     document.getElementById('selMode').value = S.mode;
     document.getElementById('knockoutActions').style.display = S.mode === 'knockout' ? 'block' : 'none';
@@ -2203,6 +2212,8 @@ function buildSnapshot() {
     roundSettings: S.roundSettings || {},
     phase: S.phase || 1,
     phase1RRData: S.phase1RRData || null,
+    playersText: (document.getElementById('txtPlayers') || {}).value || '',
+    bua: S.bua || null,
   };
 }
 
@@ -3840,8 +3851,8 @@ function bocTham() {
   document.getElementById('knockoutActions').style.display = S.mode === 'knockout' ? 'block' : 'none';
   document.getElementById('roundrobinActions').style.display = S.mode === 'roundrobin' ? 'block' : 'none';
   lockBocTham();
-  if (S._draft && S._tournamentId) finalizeDraft();
   S.bua = null;
+  if (S._tournamentId) saveTournamentData(S._tournamentId, buildSnapshot()).catch(e => alert('❌ Lỗi lưu giải sau khi bốc: ' + e.message));
 }
 
 function zoomIn()  { S.zoom = Math.min(3.0, +(S.zoom + 0.15).toFixed(2)); renderBracket(); updateZoomLabel(); }
@@ -7141,49 +7152,6 @@ function removeLiveScoreBanner(matchKey) {
 /* ════════════════════════════════════════
    GIẢI NHÁP + BÙA (chỉ Admin cài bùa)
 ════════════════════════════════════════ */
-async function saveDraftTournament() {
-  const name = document.getElementById('tournamentNameInput2').value.trim();
-  if (!name) { alert('Vui lòng nhập tên giải đấu.'); return; }
-  const text = document.getElementById('txtPlayers').value;
-  const players = parsePlayers(text);
-  if (players.length < 2) { alert('Vui lòng nhập ít nhất 2 VĐV vào ô danh sách.'); return; }
-  const id = 'D' + Date.now();
-  showLoading('Đang lưu danh sách...');
-  try {
-    const me = AUTH.currentUser?.username || '?';
-    await saveTournamentToDB({ id, name, mode: 'knockout', date: 'Nháp' });
-    await saveTournamentData(id, { _draft: true, _name: name, _tournamentOwner: me, playersText: text, players: players });
-    hideLoading();
-    document.getElementById('tournamentNameInput2').value = '';
-    await renderTournamentUserList();
-    alert('✅ Đã lưu danh sách ' + players.length + ' VĐV cho giải "' + name + '". Admin sẽ bốc thăm.');
-  } catch (e) { hideLoading(); alert('❌ Lỗi lưu: ' + e.message); }
-}
-
-function loadDraftForAdmin(id, tdata) {
-  if (AUTH.currentUser?.role !== 'admin') { alert('📝 Danh sách đang chờ Admin bốc thăm.'); return; }
-  resetDraw();
-  S._draft = true; S._tournamentId = id; S._tournamentOwner = tdata._tournamentOwner || null;
-  S._draftName = tdata._name || '';
-  S.bua = tdata.bua || null;
-  document.getElementById('txtPlayers').value = tdata.playersText || (tdata.players || []).map(p => p.raw).join('\n');
-  try { closeAdminModal(); } catch (e) {}
-  try { document.getElementById('tournamentModal').classList.remove('show'); } catch (e) {}
-  applyPermissions();
-  alert('📝 Đã tải danh sách giải "' + (S._draftName || '') + '". Bấm "🔗 Cài bùa" (nếu cần), chọn thể thức rồi bấm Bốc thăm.');
-}
-
-async function finalizeDraft() {
-  const id = S._tournamentId;
-  try {
-    await saveTournamentToDB({ id, name: S._draftName || id, mode: S.mode, date: new Date().toLocaleDateString('vi-VN') });
-    await saveTournamentData(id, buildSnapshot());
-    S._draft = false;
-    onTournamentLoaded(id);
-    applyPermissions();
-  } catch (e) { alert('❌ Lỗi lưu giải sau khi bốc: ' + e.message); }
-}
-
 let _buaState = null, _buaPlayers = [];
 function openBuaModal() {
   if (AUTH.currentUser?.role !== 'admin') { alert('⛔ Chỉ Admin được cài bùa.'); return; }
@@ -7249,13 +7217,13 @@ async function buaSave() {
   const rr = _buaState.rr.map(g => [...new Set(g.map(raw).filter(Boolean))]).filter(g => g.length >= 2);
   const ko = _buaState.ko.filter(x => x.a >= 0 && x.b >= 0 && x.a !== x.b).map(x => ({ a: raw(x.a), b: raw(x.b), round: x.round }));
   S.bua = { rr, ko };
-  if (S._draft && S._tournamentId) {
-    try {
-      await saveTournamentData(S._tournamentId, { _draft: true, _name: S._draftName, _tournamentOwner: S._tournamentOwner, playersText: document.getElementById('txtPlayers').value, players: _buaPlayers, bua: S.bua });
-    } catch (e) { alert('❌ Lỗi lưu bùa: ' + e.message); return; }
+  let saved = false;
+  if (S._tournamentId) {
+    try { await saveTournamentData(S._tournamentId, buildSnapshot()); saved = true; }
+    catch (e) { alert('❌ Lỗi lưu bùa: ' + e.message); return; }
   }
   document.getElementById('buaOverlay').remove();
-  alert('✅ Đã lưu bùa: ' + rr.length + ' nhóm vòng tròn, ' + ko.length + ' cặp loại trực tiếp.');
+  alert('✅ Đã cài bùa: ' + rr.length + ' nhóm vòng tròn, ' + ko.length + ' cặp loại trực tiếp.' + (saved ? ' Đã lưu vào giải.' : '\nLưu ý: chưa mở giải nào — hãy tải giải rồi cài bùa để bùa được lưu.'));
 }
 
 function onTournamentLoaded(tid) {
