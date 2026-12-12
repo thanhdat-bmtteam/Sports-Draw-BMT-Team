@@ -6039,6 +6039,7 @@ function buildRefActionBtns() {
     return (r.ri + ',' + r.mi) === asgnB.match_key;
   }) : null;
   const roundB = asgnB && asgnB.match_key === '3rd' ? 'Hạng ba'
+    : (asgnB && asgnB.match_key && asgnB.match_key.startsWith('rr::')) ? (asgnB.match_key.split('::')[1] || '')
     : (schedB ? schedB.roundName : (asgnB ? asgnB.match_label : ''));
   const rsB = getRoundSetting(roundB);
   const maxSetsB = rsB.maxSets || 3;
@@ -6081,6 +6082,7 @@ function refEndSet() {
     return (r.ri + ',' + r.mi) === asgnR.match_key;
   }) : null;
   const roundNameR = asgnR && asgnR.match_key === '3rd' ? 'Hạng ba'
+    : (asgnR && asgnR.match_key && asgnR.match_key.startsWith('rr::')) ? (asgnR.match_key.split('::')[1] || '')
     : (schedItemR ? schedItemR.roundName : (asgnR ? asgnR.match_label : ''));
   const rsR = getRoundSetting(roundNameR);
   const minWinR = rsR.minSetsToWin || Math.ceil((rsR.maxSets || 3) / 2);
@@ -6516,6 +6518,7 @@ async function refEndMatch() {
     return (r.ri + ',' + r.mi) === asgn.match_key;
   }) : null;
   const roundName = asgn && asgn.match_key === '3rd' ? 'Hạng ba'
+    : (asgn && asgn.match_key && asgn.match_key.startsWith('rr::')) ? (asgn.match_key.split('::')[1] || '')
     : (schedItem ? schedItem.roundName : (asgn ? asgn.match_label : ''));
   const rs = getRoundSetting(roundName);
   const maxSets = rs.maxSets || 3;
