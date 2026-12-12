@@ -1376,8 +1376,10 @@ async function initAuth() {
               Object.assign(S, tdata);
               S._tournamentId = sess.tournamentId;
               onTournamentLoaded(sess.tournamentId);
+              if (!(S.knockoutSlots || []).length && !(S.groups || []).length) { const tp = document.getElementById('txtPlayers'); if (tp && tdata.playersText) tp.value = tdata.playersText; }
               renderContent();
               document.getElementById('selMode').value = S.mode;
+              try { onModeChange(); } catch (e) {}
               document.getElementById('knockoutActions').style.display = S.mode === 'knockout' ? 'block' : 'none';
               document.getElementById('roundrobinActions').style.display = S.mode === 'roundrobin' ? 'block' : 'none';
               applyPermissions();
@@ -1512,6 +1514,8 @@ async function doLogin() {
 
 // Reset bốc thăm mới - KHÔNG đăng xuất, giữ nguyên phiên đăng nhập
 function lockBocTham() {
+  // Chưa bốc thăm (chỉ có danh sách VĐV) thì không khóa
+  if (!((S.mode === 'knockout' && (S.knockoutSlots || []).length) || (S.mode === 'roundrobin' && (S.groups || []).length))) return;
   const btn = document.querySelector("button[onclick='bocTham()']");
   if (btn) { btn.disabled = true; btn.innerHTML = '🔒 Đã bốc thăm'; btn.title = 'Giải đã được tải — khóa bốc thăm mới.'; }
   const tp = document.getElementById('txtPlayers'); if (tp) tp.disabled = true;
