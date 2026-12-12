@@ -1105,6 +1105,7 @@
         <input type="text" id="tournamentNameInput2" placeholder="VD: Giải Cầu lông Mở rộng 2025..."/>
       </div>
       <button class="btn-save-tournament" onclick="saveTournamentFromModal()">💾 Lưu mới</button>
+      <button class="btn-save-tournament" onclick="saveDraftTournament()" style="margin-top:6px;background:rgba(232,160,32,.12);color:var(--accent);border-color:rgba(232,160,32,.35)">📝 Lưu danh sách VĐV (chờ Admin bốc thăm)</button>
     <button class="btn-save-tournament" onclick="saveOverTournament()" style="margin-top:6px;background:rgba(59,130,246,.12);color:var(--accent2);border-color:rgba(59,130,246,.3)">🔄 Lưu đè giải đang mở</button>
     </div>
     <div class="section-title" style="margin-bottom:8px">📂 Giải đấu đã lưu</div>
@@ -1210,6 +1211,7 @@
     <div class="section-title">🏆 Giải đấu</div>
     <div style="display:flex;flex-direction:column;gap:6px">
       <button class="btn btn-secondary btn-sm" id="btnSaveTournamentSidebar" onclick="openTournamentModal()" style="display:none">🏆 Lưu / Tải giải đấu</button>
+      <button class="btn btn-sm" id="btnBuaSidebar" onclick="openBuaModal()" style="display:none;background:rgba(232,160,32,.15);color:var(--accent);border-color:rgba(232,160,32,.4)">🔗 Cài bùa (Admin)</button>
       <button class="btn btn-sm" id="btnSaveOverSidebar" onclick="saveOverTournament()" style="display:none;background:rgba(34,197,94,.15);color:#22c55e;border-color:rgba(34,197,94,.35)">💾 Lưu đè giải hiện tại</button>
       <button class="btn btn-secondary btn-sm" id="btnAdminSidebar" onclick="openAdminModal()" style="display:none">⚙️ Quản trị hệ thống</button>
     </div>
@@ -1573,7 +1575,7 @@ async function showGuestSelector() {
   const list = document.getElementById('guestTournamentList');
   list.innerHTML = '<div class="tournament-empty">⏳ Đang tải...</div>';
   try {
-    const tournaments = await getTournaments();
+    const tournaments = (await getTournaments()).filter(t => t.date !== 'Nháp');
     if (!tournaments.length) {
       list.innerHTML = '<div class="tournament-empty">Chưa có giải đấu nào được lưu.</div>';
     } else {
@@ -1581,7 +1583,7 @@ async function showGuestSelector() {
         <div class="tournament-item" onclick="enterAsGuest('${t.id}')">
           <div>
             <div class="t-name">${t.name}</div>
-            <div class="t-meta">${t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn'} • ${t.date}</div>
+            <div class="t-meta">${t.date === 'Nháp' ? '📝 Nháp – chờ Admin bốc thăm' : (t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn')} • ${t.date}</div>
           </div>
           <span style="color:var(--accent);font-size:18px">→</span>
         </div>`).join('');
@@ -1689,6 +1691,9 @@ function applyPermissions() {
     btnSaveOver.style.display = (role === 'admin' && S._tournamentId) ? 'block' : 'none';
   }
 
+  const btnBua = document.getElementById('btnBuaSidebar');
+  if (btnBua) btnBua.style.display = role === 'admin' ? 'block' : 'none';
+
   // Nút chuyển sang Knockout — admin + VIP
   const btnPhase2 = document.getElementById('btnPhase2');
   if (btnPhase2) {
@@ -1715,7 +1720,7 @@ async function renderTournamentUserList() {
       return `<div class="t-admin-item">
         <div>
           <div class="t-name">${t.name}</div>
-          <div class="t-meta">${t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn'} • ${t.date}</div>
+          <div class="t-meta">${t.date === 'Nháp' ? '📝 Nháp – chờ Admin bốc thăm' : (t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn')} • ${t.date}</div>
         </div>
         <div style="display:flex;gap:6px">
           <button class="btn-save-score" onclick="loadTournamentFromModal('${t.id}')">📂 Tải</button>
@@ -1774,6 +1779,7 @@ async function loadTournamentFromModal(id) {
     const tdata = await getTournamentData(id);
     hideLoading();
     if (!tdata) { alert('Không tìm thấy dữ liệu.'); return; }
+    if (tdata._draft) { alert('📝 Danh sách đã được lưu, đang chờ Admin bốc thăm.'); return; }
     const me = AUTH.currentUser?.username;
     const isAdmin = AUTH.currentUser?.role === 'admin';
     const owner = tdata._tournamentOwner || null;
@@ -2056,7 +2062,7 @@ async function renderTournamentAdminList() {
       <div class="t-admin-item">
         <div>
           <div class="t-name">${t.name}</div>
-          <div class="t-meta">${t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn'} • ${t.date}</div>
+          <div class="t-meta">${t.date === 'Nháp' ? '📝 Nháp – chờ Admin bốc thăm' : (t.mode === 'knockout' ? '🏆 Loại trực tiếp' : '🔄 Vòng tròn')} • ${t.date}</div>
         </div>
         <div style="display:flex;gap:6px">
           <button class="btn-save-score" onclick="loadTournament('${t.id}')">📂 Tải</button>
@@ -2091,6 +2097,8 @@ async function loadTournament(id) {
     const tdata = await getTournamentData(id);
     hideLoading();
     if (!tdata) { alert('Không tìm thấy dữ liệu.'); return; }
+    if (tdata._draft) { loadDraftForAdmin(id, tdata); return; }
+    S._draft = false; S.bua = null;
     Object.assign(S, tdata);
     S._tournamentId = id;
 
@@ -2252,12 +2260,12 @@ function parsePlayers(text) {
 /* ════════════════════════════════════════
    SEED SLOTS
 ════════════════════════════════════════ */
-function buildSeedSlots(players, total) {
-  const slots = new Array(total).fill(null);
+function buildSeedSlots(players, total, pre) {
+  const slots = pre ? pre.slice() : new Array(total).fill(null);
   const n = total;
   const seeds  = players.filter(p => p.seed >= 1 && p.seed <= 8).sort((a, b) => a.seed - b.seed);
   const others = shuffle(players.filter(p => p.seed === 0 || p.seed > 8));
-  const place = (p, i) => { if (p && slots[i] === null) slots[i] = p; };
+  const place = (p, i) => { if (!p) return; if (slots[i] === null) slots[i] = p; else others.push(p); };
   place(seeds.find(p => p.seed === 1), 0);
   place(seeds.find(p => p.seed === 2), n - 1);
   const g34 = seeds.filter(p => p.seed === 3 || p.seed === 4);
@@ -2284,7 +2292,9 @@ function buildSeedSlots(players, total) {
     if (ki >= twoP.length) return;
     const mD = twoP[ki];
     const isSeed1 = (slots[2*mD]?.seed >= 1 && slots[2*mD]?.seed <= 8);
-    const src = isSeed1 ? 2*mD + 1 : 2*mD;
+    let src = isSeed1 ? 2*mD + 1 : 2*mD;
+    if (slots[src]?._pin) src = (src === 2*mD) ? 2*mD + 1 : 2*mD;
+    if (slots[src]?._pin) return;
     slots[2*mBye] = slots[src]; slots[src] = null;
   });
   const sNB = [], nsB = [];
@@ -2302,6 +2312,7 @@ function buildSeedSlots(players, total) {
     const seedSlot = (slots[s1]?.seed >= 1 && slots[s1]?.seed <= 8) ? s1 : s2;
     const otherSlot = seedSlot === s1 ? s2 : s1;
     const byeSlot = !slots[n1] ? n1 : n2;
+    if (slots[otherSlot]?._pin) return;
     slots[byeSlot] = slots[otherSlot]; slots[otherSlot] = null;
   });
   return slots;
@@ -2366,9 +2377,75 @@ function rebuildKnockoutTree() {
   }
 }
 
+/* ── Bùa knockout: ghim cặp gặp nhau ở vòng chỉ định ── */
+function placeKoPins(players, total) {
+  const pins = (S.bua && S.bua.ko) || [];
+  if (!pins.length) return { pre: null, rest: players };
+  let best = null;
+  for (let t = 0; t < 300; t++) {
+    players.forEach(p => { delete p._pin; });
+    const r = placeKoPinsOnce(players, total, pins);
+    if (!best || r.warns.length < best.warns.length) { players.forEach(p => { delete p._pin; }); best = r; best.pinSet = players.filter(p => r.pre.includes(p)); }
+    if (!r.warns.length) break;
+  }
+  players.forEach(p => { delete p._pin; });
+  best.pinSet.forEach(p => { p._pin = true; });
+  if (best.warns.length) setTimeout(() => alert('⚠️ Bùa không xếp được (hết chỗ phù hợp):\n' + best.warns.join('\n')), 50);
+  return { pre: best.pre, rest: players.filter(p => !p._pin) };
+}
+
+function placeKoPinsOnce(players, total, pins) {
+  const pre = new Array(total).fill(null);
+  const byRaw = new Map(players.map(p => [p.raw, p]));
+  const where = new Map();
+  const warns = [];
+  const totalRounds = Math.log2(total);
+  const free = (a, b) => { const r = []; for (let i = a; i < b; i++) if (pre[i] === null) r.push(i); return r; };
+  const putAt = (pl, i) => { pl._pin = true; pre[i] = pl; where.set(pl.raw, i); };
+  const pick = arr => {
+    const pref = arr.filter(i => i !== 0 && i !== total - 1);
+    const src = pref.length ? pref : arr;
+    return src[Math.floor(rnd() * src.length)];
+  };
+  const list = pins.map(x => ({ a: byRaw.get(x.a), b: byRaw.get(x.b), round: Math.min(Math.max(x.round || 1, 1), totalRounds) }))
+    .filter(x => x.a && x.b && x.a !== x.b)
+    .sort((x, y) => x.round - y.round);
+  for (const pr of list) {
+    const B = 2 ** pr.round, H = B / 2;
+    const ia = where.get(pr.a.raw), ib = where.get(pr.b.raw);
+    if (ia !== undefined && ib !== undefined) {
+      if (Math.floor(ia / B) !== Math.floor(ib / B) || Math.floor((ia % B) / H) === Math.floor((ib % B) / H))
+        warns.push(pr.a.name + ' – ' + pr.b.name);
+      continue;
+    }
+    if (ia !== undefined || ib !== undefined) {
+      const other = ia !== undefined ? pr.b : pr.a;
+      const i = ia !== undefined ? ia : ib;
+      const st = Math.floor(i / B) * B;
+      const cand = (i - st) < H ? free(st + H, st + B) : free(st, st + H);
+      if (!cand.length) { warns.push(pr.a.name + ' – ' + pr.b.name); continue; }
+      putAt(other, pick(cand));
+      continue;
+    }
+    const blocks = shuffle(Array.from({ length: total / B }, (_, k) => k * B));
+    let ok = false;
+    for (const st of blocks) {
+      const L = free(st, st + H), R = free(st + H, st + B);
+      if (L.length && R.length) {
+        const l = pick(L), r = pick(R);
+        if (rnd() < 0.5) { putAt(pr.a, l); putAt(pr.b, r); } else { putAt(pr.b, l); putAt(pr.a, r); }
+        ok = true; break;
+      }
+    }
+    if (!ok) warns.push(pr.a.name + ' – ' + pr.b.name);
+  }
+  return { pre, warns };
+}
+
 function setupKnockout(players) {
   const total = nextPow2(players.length);
-  const slots = buildSeedSlots(players, total);
+  const pinRes = placeKoPins(players, total);
+  const slots = buildSeedSlots(pinRes.rest, total, pinRes.pre);
   S.knockoutSlots = slots.map(p => p ? p.raw : 'BYE');
   S.knockoutResults = {}; S.knockoutRounds = []; S.knockoutMatchNos = {};
   rebuildKnockoutTree();
@@ -2630,6 +2707,22 @@ function setupRoundRobin(players) {
   const numG = Math.min(parseInt(document.getElementById('numBang').value) || 4, players.length);
   const gLists = Array.from({ length: numG }, () => []);
   const byUnit = {};
+  // ── Bùa: các nhóm bị ghim chung bảng (admin cài) ──
+  const pinned = new Set();
+  const maxG = Math.ceil(players.length / numG);
+  const buaWarn = [];
+  const byRawRR = new Map(players.map(x => [x.raw, x]));
+  for (const raws of ((S.bua && S.bua.rr) || [])) {
+    const group = [];
+    for (const r of raws) { const pl = byRawRR.get(r); if (pl && !pinned.has(pl) && !group.includes(pl)) group.push(pl); }
+    if (group.length < 2) continue;
+    if (group.length > maxG) buaWarn.push('Nhóm bùa ' + group.map(x => x.name).join(' + ') + ' lớn hơn sức chứa 1 bảng (' + maxG + ')');
+    let g = 0;
+    for (let i = 1; i < numG; i++) if (gLists[i].length < gLists[g].length) g = i;
+    group.forEach(pl => { gLists[g].push(pl); pinned.add(pl); });
+  }
+  if (buaWarn.length) setTimeout(() => alert('⚠️ Bùa:\n' + buaWarn.join('\n')), 50);
+  players = players.filter(p => !pinned.has(p));
   for (const p of players) { if (!byUnit[p.unit]) byUnit[p.unit] = []; byUnit[p.unit].push(p); }
   const sorted = Object.entries(byUnit).sort((a, b) => b[1].length - a[1].length);
   for (const [unit, ups] of sorted) {
@@ -3747,6 +3840,8 @@ function bocTham() {
   document.getElementById('knockoutActions').style.display = S.mode === 'knockout' ? 'block' : 'none';
   document.getElementById('roundrobinActions').style.display = S.mode === 'roundrobin' ? 'block' : 'none';
   lockBocTham();
+  if (S._draft && S._tournamentId) finalizeDraft();
+  S.bua = null;
 }
 
 function zoomIn()  { S.zoom = Math.min(3.0, +(S.zoom + 0.15).toFixed(2)); renderBracket(); updateZoomLabel(); }
@@ -7043,6 +7138,126 @@ function removeLiveScoreBanner(matchKey) {
 }
 
 // Subscribe when tournament is loaded
+/* ════════════════════════════════════════
+   GIẢI NHÁP + BÙA (chỉ Admin cài bùa)
+════════════════════════════════════════ */
+async function saveDraftTournament() {
+  const name = document.getElementById('tournamentNameInput2').value.trim();
+  if (!name) { alert('Vui lòng nhập tên giải đấu.'); return; }
+  const text = document.getElementById('txtPlayers').value;
+  const players = parsePlayers(text);
+  if (players.length < 2) { alert('Vui lòng nhập ít nhất 2 VĐV vào ô danh sách.'); return; }
+  const id = 'D' + Date.now();
+  showLoading('Đang lưu danh sách...');
+  try {
+    const me = AUTH.currentUser?.username || '?';
+    await saveTournamentToDB({ id, name, mode: 'knockout', date: 'Nháp' });
+    await saveTournamentData(id, { _draft: true, _name: name, _tournamentOwner: me, playersText: text, players: players });
+    hideLoading();
+    document.getElementById('tournamentNameInput2').value = '';
+    await renderTournamentUserList();
+    alert('✅ Đã lưu danh sách ' + players.length + ' VĐV cho giải "' + name + '". Admin sẽ bốc thăm.');
+  } catch (e) { hideLoading(); alert('❌ Lỗi lưu: ' + e.message); }
+}
+
+function loadDraftForAdmin(id, tdata) {
+  if (AUTH.currentUser?.role !== 'admin') { alert('📝 Danh sách đang chờ Admin bốc thăm.'); return; }
+  resetDraw();
+  S._draft = true; S._tournamentId = id; S._tournamentOwner = tdata._tournamentOwner || null;
+  S._draftName = tdata._name || '';
+  S.bua = tdata.bua || null;
+  document.getElementById('txtPlayers').value = tdata.playersText || (tdata.players || []).map(p => p.raw).join('\n');
+  try { closeAdminModal(); } catch (e) {}
+  try { document.getElementById('tournamentModal').classList.remove('show'); } catch (e) {}
+  applyPermissions();
+  alert('📝 Đã tải danh sách giải "' + (S._draftName || '') + '". Bấm "🔗 Cài bùa" (nếu cần), chọn thể thức rồi bấm Bốc thăm.');
+}
+
+async function finalizeDraft() {
+  const id = S._tournamentId;
+  try {
+    await saveTournamentToDB({ id, name: S._draftName || id, mode: S.mode, date: new Date().toLocaleDateString('vi-VN') });
+    await saveTournamentData(id, buildSnapshot());
+    S._draft = false;
+    onTournamentLoaded(id);
+    applyPermissions();
+  } catch (e) { alert('❌ Lỗi lưu giải sau khi bốc: ' + e.message); }
+}
+
+let _buaState = null, _buaPlayers = [];
+function openBuaModal() {
+  if (AUTH.currentUser?.role !== 'admin') { alert('⛔ Chỉ Admin được cài bùa.'); return; }
+  _buaPlayers = parsePlayers(document.getElementById('txtPlayers').value);
+  if (_buaPlayers.length < 2) { alert('Nhập danh sách VĐV trước (hoặc tải giải nháp).'); return; }
+  const idx = r => _buaPlayers.findIndex(p => p.raw === r);
+  const b = S.bua || {};
+  _buaState = {
+    rr: (b.rr || []).map(g => g.map(idx).filter(i => i >= 0)),
+    ko: (b.ko || []).map(x => ({ a: idx(x.a), b: idx(x.b), round: x.round || 1 })),
+  };
+  let ov = document.getElementById('buaOverlay');
+  if (ov) ov.remove();
+  ov = document.createElement('div');
+  ov.id = 'buaOverlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = '<div id="buaBox" style="background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:22px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto"></div>';
+  document.body.appendChild(ov);
+  renderBuaModal();
+}
+function _buaOpts(sel) {
+  return '<option value="-1">— chọn VĐV —</option>' + _buaPlayers.map((p, i) =>
+    '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + p.raw.replace(/</g, '&lt;') + '</option>').join('');
+}
+function renderBuaModal() {
+  const box = document.getElementById('buaBox'); if (!box) return;
+  const mode = document.getElementById('selMode').value;
+  const total = nextPow2(_buaPlayers.length), tr = Math.log2(total);
+  const sty = 'flex:1;min-width:120px;background:var(--card);color:inherit;border:1px solid var(--border);border-radius:6px;padding:6px';
+  let h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0;font-size:16px;color:var(--accent)">🔗 Cài bùa (Admin)</h3><button class="btn-logout" onclick="document.getElementById(\'buaOverlay\').remove()">✕</button></div>';
+  h += '<div class="field-label">Thể thức</div><select onchange="buaSetMode(this.value)" style="width:100%;margin-bottom:12px;background:var(--card);color:inherit;border:1px solid var(--border);border-radius:6px;padding:6px"><option value="knockout"' + (mode === 'knockout' ? ' selected' : '') + '>Loại trực tiếp</option><option value="roundrobin"' + (mode === 'roundrobin' ? ' selected' : '') + '>Vòng tròn</option></select>';
+  if (mode === 'roundrobin') {
+    h += '<div class="hint" style="margin-bottom:8px">Mỗi nhóm = các VĐV/đôi luôn nằm chung 1 bảng (không giới hạn số nhóm).</div>';
+    _buaState.rr.forEach((g, gi) => {
+      h += '<div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:8px"><div style="display:flex;flex-direction:column;gap:6px">';
+      g.forEach((v, vi) => { h += '<div style="display:flex;gap:6px"><select style="' + sty + '" onchange="buaRR(' + gi + ',' + vi + ',this.value)">' + _buaOpts(v) + '</select><button class="btn-del" onclick="buaRRdelV(' + gi + ',' + vi + ')">✕</button></div>'; });
+      h += '</div><div style="display:flex;gap:6px;margin-top:6px"><button class="btn btn-sm btn-secondary" onclick="buaRRaddV(' + gi + ')">+ VĐV</button><button class="btn-del" onclick="buaRRdel(' + gi + ')">🗑 Xóa nhóm</button></div></div>';
+    });
+    h += '<button class="btn btn-sm btn-secondary" onclick="buaRRadd()">+ Thêm nhóm</button>';
+  } else {
+    h += '<div class="hint" style="margin-bottom:8px">Chọn 2 VĐV và vòng họ gặp nhau (nếu cùng thắng các vòng trước). Vòng đầu = gặp ngay vòng 1.</div>';
+    _buaState.ko.forEach((x, i) => {
+      let ro = ''; for (let k = 1; k <= tr; k++) ro += '<option value="' + k + '"' + (k === x.round ? ' selected' : '') + '>' + (k === 1 ? 'Vòng 1 (gặp ngay)' : getKORoundNameByIndex(k - 1, tr)) + '</option>';
+      h += '<div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px"><select style="' + sty + '" onchange="buaKO(' + i + ',\'a\',this.value)">' + _buaOpts(x.a) + '</select><select style="' + sty + '" onchange="buaKO(' + i + ',\'b\',this.value)">' + _buaOpts(x.b) + '</select><select style="' + sty + '" onchange="buaKO(' + i + ',\'round\',this.value)">' + ro + '</select><button class="btn-del" onclick="buaKOdel(' + i + ')">🗑</button></div>';
+    });
+    h += '<button class="btn btn-sm btn-secondary" onclick="buaKOadd()">+ Thêm cặp</button>';
+  }
+  h += '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn" style="flex:1" onclick="buaSave()">💾 Lưu bùa</button><button class="btn btn-secondary" onclick="buaClear()">Xóa hết</button></div>';
+  box.innerHTML = h;
+}
+function buaSetMode(m) { const s = document.getElementById('selMode'); s.value = m; if (typeof onModeChange === 'function') onModeChange(); renderBuaModal(); }
+function buaRR(g, v, val) { _buaState.rr[g][v] = parseInt(val); }
+function buaRRaddV(g) { _buaState.rr[g].push(-1); renderBuaModal(); }
+function buaRRdelV(g, v) { _buaState.rr[g].splice(v, 1); renderBuaModal(); }
+function buaRRadd() { _buaState.rr.push([-1, -1]); renderBuaModal(); }
+function buaRRdel(g) { _buaState.rr.splice(g, 1); renderBuaModal(); }
+function buaKO(i, f, val) { _buaState.ko[i][f] = parseInt(val); }
+function buaKOadd() { _buaState.ko.push({ a: -1, b: -1, round: 1 }); renderBuaModal(); }
+function buaKOdel(i) { _buaState.ko.splice(i, 1); renderBuaModal(); }
+function buaClear() { _buaState = { rr: [], ko: [] }; renderBuaModal(); }
+async function buaSave() {
+  const raw = i => (i >= 0 && _buaPlayers[i]) ? _buaPlayers[i].raw : null;
+  const rr = _buaState.rr.map(g => [...new Set(g.map(raw).filter(Boolean))]).filter(g => g.length >= 2);
+  const ko = _buaState.ko.filter(x => x.a >= 0 && x.b >= 0 && x.a !== x.b).map(x => ({ a: raw(x.a), b: raw(x.b), round: x.round }));
+  S.bua = { rr, ko };
+  if (S._draft && S._tournamentId) {
+    try {
+      await saveTournamentData(S._tournamentId, { _draft: true, _name: S._draftName, _tournamentOwner: S._tournamentOwner, playersText: document.getElementById('txtPlayers').value, players: _buaPlayers, bua: S.bua });
+    } catch (e) { alert('❌ Lỗi lưu bùa: ' + e.message); return; }
+  }
+  document.getElementById('buaOverlay').remove();
+  alert('✅ Đã lưu bùa: ' + rr.length + ' nhóm vòng tròn, ' + ko.length + ' cặp loại trực tiếp.');
+}
+
 function onTournamentLoaded(tid) {
   if (tid) subscribeToLiveScores(tid);
   if (tid) subscribeToNotifications(tid);
